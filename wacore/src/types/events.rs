@@ -322,6 +322,7 @@ pub enum EventKind {
     CallLogHistory,
     UnarchiveChatsSettingUpdate,
     LabelSublistUpdate,
+    FullHistorySyncOnDemandResponse,
     // Append new kinds here. The list and capacity guard are generated/derived.
 }
 }
@@ -1298,6 +1299,10 @@ pub enum Event {
 
     /// A chat's sublist entry was upserted or removed (`label_sublist`).
     LabelSublistUpdate(LabelSublistUpdate),
+
+    /// The primary phone answered a full history sync request
+    /// (`FULL_HISTORY_SYNC_ON_DEMAND` peer data operation).
+    FullHistorySyncOnDemandResponse(FullHistorySyncOnDemandResponse),
 }
 
 /// Payload for [`Event::PairPasskeyRequest`].
@@ -1419,6 +1424,7 @@ impl Event {
             Event::CallLogHistory(_) => EventKind::CallLogHistory,
             Event::UnarchiveChatsSettingUpdate(_) => EventKind::UnarchiveChatsSettingUpdate,
             Event::LabelSublistUpdate(_) => EventKind::LabelSublistUpdate,
+            Event::FullHistorySyncOnDemandResponse(_) => EventKind::FullHistorySyncOnDemandResponse,
             Event::ClientExpirationChanged(_) => EventKind::ClientExpirationChanged,
             Event::OfflineSyncInterrupted(_) => EventKind::OfflineSyncInterrupted,
             Event::LockChatUpdate(_) => EventKind::LockChatUpdate,
@@ -2923,6 +2929,24 @@ pub struct LabelSublistUpdate {
     pub from_full_sync: bool,
 }
 
+/// The primary phone's answer to a `FULL_HISTORY_SYNC_ON_DEMAND` peer data
+/// operation (`PeerDataOperationResult.fullHistorySyncOnDemandRequestResponse`).
+///
+/// This reports whether the primary accepted the request, not that history
+/// arrived: history it shares is delivered later as [`Event::HistorySync`].
+#[derive(Debug, Clone, Serialize, bon::Builder)]
+#[non_exhaustive]
+pub struct FullHistorySyncOnDemandResponse {
+    /// `requestMetadata.requestId` as echoed by the primary.
+    pub request_id: Option<String>,
+    /// Stanza ID of the peer message this answers.
+    pub stanza_id: Option<String>,
+    /// `None` when absent or a code this client does not know.
+    pub response_code: Option<
+        wa::message::peer_data_operation_request_response_message::peer_data_operation_result::FullHistorySyncOnDemandResponseCode,
+    >,
+}
+
 /// A label was associated with or removed from a single message on a linked
 /// device (`label_message`). `action.labeled == Some(true)` means the label was
 /// added.
@@ -3202,12 +3226,16 @@ mod tests {
         assert_eq!(EventKind::CallLogHistory as u8, 77);
         assert_eq!(EventKind::UnarchiveChatsSettingUpdate as u8, 78);
         assert_eq!(EventKind::LabelSublistUpdate as u8, 79);
+        assert_eq!(EventKind::FullHistorySyncOnDemandResponse as u8, 80);
     }
 
     #[test]
     fn event_kind_list_is_discriminant_ordered() {
-        assert_eq!(EventKind::ALL.len(), 80);
-        assert_eq!(EventKind::ALL.last(), Some(&EventKind::LabelSublistUpdate));
+        assert_eq!(EventKind::ALL.len(), 81);
+        assert_eq!(
+            EventKind::ALL.last(),
+            Some(&EventKind::FullHistorySyncOnDemandResponse)
+        );
         assert!(EventKind::ALL.len() <= EventKind::CAPACITY as usize);
         for (i, &kind) in EventKind::ALL.iter().enumerate() {
             assert_eq!(kind as u8 as usize, i);
